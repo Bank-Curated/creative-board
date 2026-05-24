@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creative Mind Map</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f5f3;--surf:#fff;--surf2:#f0f0ec;
+  --tx:#1a1a18;--tx2:#5f5e5a;--tx3:#99988f;
+  --bd:rgba(0,0,0,.11);--bd2:rgba(0,0,0,.2);
+  --r:9px;--r2:13px;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#141412;--surf:#1d1d1b;--surf2:#252523;
+    --tx:#f0efeb;--tx2:#b4b2a9;--tx3:#66655e;
+    --bd:rgba(255,255,255,.09);--bd2:rgba(255,255,255,.18);
+  }
+}
+html,body{width:100%;height:100%;overflow:hidden;
+  font-family:'IBM Plex Sans Thai','IBM Plex Sans',system-ui,sans-serif;
+  background:var(--bg);color:var(--tx);font-size:14px}
+
+/* ── toolbar ── */
+#bar{
+  position:fixed;inset:0 0 auto 0;height:50px;
+  background:var(--surf);border-bottom:.5px solid var(--bd2);
+  display:flex;align-items:center;gap:6px;padding:0 12px;z-index:300;
+}
+#bar .logo{font-size:14px;font-weight:500;display:flex;align-items:center;gap:7px;margin-right:4px;white-space:nowrap}
+.sep{width:.5px;height:20px;background:var(--bd2);flex-shrink:0;margin:0 2px}
+.tb{height:30px;padding:0 10px;border-radius:var(--r);border:.5px solid var(--bd2);
+    background:transparent;color:var(--tx2);font-size:13px;cursor:pointer;
+    display:flex;align-items:center;gap:5px;font-family:inherit;flex-shrink:0;white-space:nowrap}
+.tb:hover{background:var(--surf2);color:var(--tx)}
+.tb.on{background:#E6F1FB;border-color:#378ADD;color:#185FA5}
+.tb-add{background:#E6F1FB;border-color:#378ADD;color:#185FA5;font-weight:500}
+.tb-add:hover{background:#B5D4F4}
+.tb svg{width:13px;height:13px;flex-shrink:0}
+#zlbl{font-size:12px;color:var(--tx3);min-width:34px;text-align:center}
+.sp{flex:1}
+#hint2{font-size:11px;color:var(--tx3);white-space:nowrap}
+
+/* ── canvas layer ── */
+#stage{position:fixed;top:50px;inset-inline:0;bottom:0;overflow:hidden;cursor:grab}
+#stage.grab{cursor:grabbing}
+#stage.link{cursor:crosshair}
+
+/* nodes live inside #world which is transformed */
+#world{position:absolute;top:0;left:0;transform-origin:0 0}
+
+/* SVG overlay — fixed, behind nodes, shows edges */
+#svg-overlay{
+  position:fixed;top:50px;left:0;width:100%;bottom:0;
+  pointer-events:none;overflow:visible;z-index:10;
+}
+
+/* ── node ── */
+.nd{
+  position:absolute;min-width:130px;max-width:210px;
+  background:var(--surf);border:1.5px solid var(--bd2);
+  border-radius:var(--r2);padding:9px 11px;
+  cursor:move;user-select:none;z-index:20;
+  transition:border-color .12s;
+}
+.nd:hover{border-color:rgba(55,138,221,.5)}
+.nd.sel{border-color:#378ADD;box-shadow:0 0 0 3px rgba(55,138,221,.15)}
+.nd.used{opacity:.55}
+.nd.src{border-color:#EF9F27;box-shadow:0 0 0 3px rgba(239,159,39,.2)}
+.cat-pill{font-size:10px;font-weight:500;padding:1px 7px;border-radius:20px;display:inline-block;margin-bottom:5px}
+.nd-title{font-size:13px;font-weight:500;line-height:1.4;color:var(--tx)}
+.nd-desc{font-size:11px;color:var(--tx2);margin-top:3px;line-height:1.5;display:none}
+.nd.exp .nd-desc{display:block}
+.nd-foot{display:flex;justify-content:space-between;align-items:center;margin-top:7px}
+.nd-votes{font-size:11px;color:var(--tx3);display:flex;align-items:center;gap:3px}
+.nd-votes.hot{color:#E24B4A}
+.nd-votes svg{width:11px;height:11px}
+.nd-exp{width:20px;height:20px;border:none;background:transparent;cursor:pointer;
+  border-radius:4px;color:var(--tx3);display:flex;align-items:center;justify-content:center;padding:0}
+.nd-exp:hover{background:var(--surf2);color:var(--tx)}
+.nd-exp svg{width:12px;height:12px;pointer-events:none}
+
+/* ── SVG edges ── */
+.edge{stroke:var(--bd2);stroke-width:1.8;fill:none;pointer-events:stroke;cursor:pointer}
+.edge:hover,.edge.sel{stroke:#378ADD;stroke-width:2.5}
+.arr{fill:none;stroke:var(--bd2);stroke-width:1.8;pointer-events:none}
+.arr.sel{stroke:#378ADD;stroke-width:2.5}
+.elbl{font-size:10px;fill:var(--tx2);pointer-events:all;cursor:pointer;
+  font-family:'IBM Plex Sans Thai','IBM Plex Sans',system-ui,sans-serif}
+.elbg{fill:var(--surf);pointer-events:all;cursor:pointer}
+
+/* ── side panel ── */
+#panel{
+  position:fixed;top:50px;right:0;bottom:0;width:280px;
+  background:var(--surf);border-left:.5px solid var(--bd2);
+  transform:translateX(100%);transition:transform .18s;z-index:200;
+  display:flex;flex-direction:column;
+}
+#panel.open{transform:translateX(0)}
+#ph{display:flex;align-items:center;justify-content:space-between;
+    padding:12px 14px;border-bottom:.5px solid var(--bd);flex-shrink:0}
+#ph-title{font-size:14px;font-weight:500}
+#ph-x{width:26px;height:26px;border:none;background:transparent;cursor:pointer;
+  border-radius:6px;color:var(--tx2);display:flex;align-items:center;justify-content:center}
+#ph-x:hover{background:var(--surf2)}
+#ph-x svg{width:14px;height:14px}
+#pb{flex:1;overflow-y:auto;padding:12px 14px}
+.fl{margin-bottom:12px}
+.fl label{font-size:11px;color:var(--tx2);display:block;margin-bottom:4px;font-weight:500}
+.fl input,.fl textarea,.fl select{
+  width:100%;padding:7px 9px;border:.5px solid var(--bd2);border-radius:var(--r);
+  background:var(--surf);color:var(--tx);font-size:13px;font-family:inherit;outline:none}
+.fl textarea{min-height:70px;resize:vertical;line-height:1.5}
+.fl input:focus,.fl textarea:focus,.fl select:focus{border-color:#378ADD}
+.brow{display:flex;gap:6px;margin-top:4px}
+.bsm{flex:1;padding:6px 8px;border:.5px solid var(--bd2);border-radius:var(--r);
+  background:transparent;color:var(--tx2);font-size:12px;cursor:pointer;font-family:inherit;text-align:center}
+.bsm:hover{background:var(--surf2)}
+#pf{padding:10px 14px;border-top:.5px solid var(--bd);display:flex;gap:6px;flex-shrink:0}
+.bdel{padding:7px 12px;border:.5px solid var(--bd2);border-radius:var(--r);
+  background:transparent;color:#E24B4A;font-size:13px;cursor:pointer;font-family:inherit}
+.bdel:hover{background:#FCEBEB}
+.bsav{flex:1;padding:7px;border:.5px solid #378ADD;border-radius:var(--r);
+  background:#E6F1FB;color:#185FA5;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
+.bsav:hover{background:#B5D4F4}
+
+/* ── add modal ── */
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);
+  z-index:400;align-items:center;justify-content:center;padding:1rem}
+#modal.show{display:flex}
+.mbox{background:var(--surf);border-radius:14px;border:.5px solid var(--bd2);
+  padding:1.4rem;width:100%;max-width:400px}
+.mbox h3{font-size:15px;font-weight:500;margin-bottom:1rem}
+.mact{display:flex;justify-content:flex-end;gap:6px;margin-top:1rem}
+.mcnl{padding:7px 14px;border:.5px solid var(--bd2);border-radius:var(--r);
+  background:transparent;color:var(--tx2);font-size:13px;cursor:pointer;font-family:inherit}
+.mok{padding:7px 16px;border:.5px solid #378ADD;border-radius:var(--r);
+  background:#E6F1FB;color:#185FA5;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
+.mok:hover{background:#B5D4F4}
+
+/* ── ctx menu ── */
+#ctx{display:none;position:fixed;z-index:500;background:var(--surf);
+  border:.5px solid var(--bd2);border-radius:var(--r);padding:3px;min-width:150px}
+#ctx button{display:flex;align-items:center;gap:7px;width:100%;padding:6px 9px;
+  border:none;background:transparent;color:var(--tx);font-size:13px;cursor:pointer;
+  border-radius:6px;font-family:inherit}
+#ctx button:hover{background:var(--surf2)}
+#ctx button svg{width:13px;height:13px;color:var(--tx2)}
+#ctx .cdanger{color:#E24B4A}
+#ctx .csep{height:.5px;background:var(--bd);margin:2px 0}
+
+/* ── toast ── */
+#toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);
+  background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:var(--r2);
+  font-size:12px;z-index:600;pointer-events:none;opacity:0;transition:opacity .18s;white-space:nowrap}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- toolbar -->
+<div id="bar">
+  <div class="logo">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3C3489" stroke-width="1.8"><path d="M9.663 17h4.673M12 3v1m6.364 1.636-.707.707M21 12h-1M4 12H3m3.343-5.657-.707-.707m2.828 9.9a5 5 0 1 1 7.072 0l-.548.547A3.374 3.374 0 0 0 14 18.469V19a2 2 0 1 1-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+    Creative Mind Map
+  </div>
+  <div class="sep"></div>
+  <button class="tb tb-add" onclick="openModal()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+    เพิ่มไอเดีย
+  </button>
+  <button class="tb" id="btn-link" onclick="toggleLinkMode()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    เชื่อมไอเดีย
+  </button>
+  <div class="sep"></div>
+  <button class="tb" onclick="doZoom(-.15)" title="ย่อ">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+  </button>
+  <span id="zlbl">100%</span>
+  <button class="tb" onclick="doZoom(.15)" title="ขยาย">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+  </button>
+  <button class="tb" onclick="resetView()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+    Reset
+  </button>
+  <button class="tb" onclick="autoLayout()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    Auto Layout
+  </button>
+  <div class="sp"></div>
+  <span id="hint2">คลิกขวา node เพื่อเชื่อม · Del ลบเส้น</span>
+</div>
+
+<!-- stage: pan/zoom container -->
+<div id="stage">
+  <!-- world: transformed layer for nodes -->
+  <div id="world"></div>
+</div>
+
+<!-- SVG overlay: fixed, always covers viewport, draws edges in screen coords -->
+<svg id="svg-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<!-- panel -->
+<div id="panel">
+  <div id="ph">
+    <span id="ph-title">ไอเดีย</span>
+    <button id="ph-x" onclick="closePanel()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div id="pb">
+    <div class="fl"><label>หัวข้อ</label><input id="p-ti" type="text"></div>
+    <div class="fl"><label>รายละเอียด</label><textarea id="p-de"></textarea></div>
+    <div class="fl"><label>ประเภท</label>
+      <select id="p-ca"><option>Social</option><option>Campaign</option><option>Video</option><option>Copy</option><option>Event</option><option>Brand</option><option>Other</option></select>
+    </div>
+    <div class="brow">
+      <button class="bsm" id="p-vb" onclick="panelVote()">❤️ Vote</button>
+      <button class="bsm" id="p-ub" onclick="panelUsed()">✓ Mark ใช้แล้ว</button>
+    </div>
+    <div class="fl" id="p-uiw" style="display:none;margin-top:10px"><label>ใช้ในงาน</label><input id="p-ui" type="text" placeholder="ชื่องาน / แคมเปญ"></div>
+  </div>
+  <div id="pf">
+    <button class="bdel" onclick="panelDel()">ลบ</button>
+    <button class="bsav" onclick="panelSave()">บันทึก</button>
+  </div>
+</div>
+
+<!-- add modal -->
+<div id="modal">
+  <div class="mbox">
+    <h3>เพิ่มไอเดียใหม่</h3>
+    <div class="fl"><label>หัวข้อ *</label><input id="m-ti" type="text" placeholder="ชื่อไอเดีย"></div>
+    <div class="fl"><label>รายละเอียด</label><textarea id="m-de" placeholder="อธิบายโดยย่อ..."></textarea></div>
+    <div class="fl"><label>ประเภท</label>
+      <select id="m-ca"><option>Social</option><option>Campaign</option><option>Video</option><option>Copy</option><option>Event</option><option>Brand</option><option>Other</option></select>
+    </div>
+    <div class="mact">
+      <button class="mcnl" onclick="closeModal()">ยกเลิก</button>
+      <button class="mok" onclick="addNode()">เพิ่มไอเดีย</button>
+    </div>
+  </div>
+</div>
+
+<!-- ctx menu -->
+<div id="ctx">
+  <button onclick="ctxEdit()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>แก้ไข</button>
+  <button onclick="ctxLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>เชื่อมจาก node นี้</button>
+  <button onclick="ctxVote()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>Vote</button>
+  <button onclick="ctxMarkUsed()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 6 9 17 4 12"/></svg>Mark ว่าใช้แล้ว</button>
+  <div class="csep"></div>
+  <button class="cdanger" onclick="ctxDel()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>ลบ</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────
+// Constants
+// ─────────────────────────────────────────────────────────────────
+const CAT = {
+  Social:   {bg:'#E6F1FB', tx:'#185FA5'},
+  Campaign: {bg:'#EEEDFE', tx:'#3C3489'},
+  Video:    {bg:'#FAEEDA', tx:'#854F0B'},
+  Copy:     {bg:'#EAF3DE', tx:'#3B6D11'},
+  Event:    {bg:'#FAECE7', tx:'#712B13'},
+  Brand:    {bg:'#FBEAF0', tx:'#72243E'},
+  Other:    {bg:'#F1EFE8', tx:'#5F5E5A'},
+}
+const STORE = 'cmm_v4'
+
+// ─────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────
+let nodes = [], edges = [], nid = 1
+let ox = 0, oy = 0, sc = 1   // viewport offset & scale
+let selNode = null, selEdge = null
+let linkMode = false, linkFrom = null
+let panelId = null
+
+// ─────────────────────────────────────────────────────────────────
+// Persist
+// ─────────────────────────────────────────────────────────────────
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify({nodes, edges, nid})) } catch {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE))
+    if (d && d.nodes && d.nodes.length) { nodes=d.nodes; edges=d.edges||[]; nid=d.nid||20; return }
+  } catch {}
+  // default seed data
+  nodes = [
+    {id:1,title:'Behind-the-scenes สตูดิโอ',desc:'พาทีมดูหลังฉาก ถ่ายทำ ออกแบบงาน',cat:'Video',votes:7,voted:false,used:false,usedIn:'',x:520,y:160},
+    {id:2,title:'UGC Challenge',desc:'ชวน follower ส่งผลงาน แจก prize รายสัปดาห์',cat:'Campaign',votes:12,voted:false,used:true,usedIn:'Q1 Brand Campaign',x:240,y:320},
+    {id:3,title:'Micro-story 7 วัน',desc:'Reel สั้น 7 ตอน แต่ละตอนจบในตัวเอง',cat:'Social',votes:9,voted:false,used:false,usedIn:'',x:760,y:320},
+    {id:4,title:"Founder's Letter",desc:'จดหมายจาก founder เล่าที่มาของ collection',cat:'Copy',votes:5,voted:false,used:true,usedIn:'Summer Launch',x:120,y:520},
+    {id:5,title:'Pop-up Minimal',desc:'Pop-up 1 วัน ไม่มีป้าย ไม่มี logo ใหญ่',cat:'Event',votes:15,voted:false,used:false,usedIn:'',x:460,y:520},
+    {id:6,title:'Palette of the Month',desc:'เลือก palette ประจำเดือน ทำทุก format ให้ match',cat:'Brand',votes:6,voted:false,used:false,usedIn:'',x:800,y:520},
+    {id:7,title:'Moodboard Vote',desc:'โพสต์ mood 2-3 แบบ ให้ audience vote',cat:'Social',votes:8,voted:false,used:false,usedIn:'',x:280,y:140},
+    {id:8,title:'Typeface Story',desc:'เล่าเรื่อง font ที่แบรนด์ใช้',cat:'Brand',votes:4,voted:false,used:false,usedIn:'',x:960,y:180},
+  ]
+  edges = [
+    {id:'e1', from:2, to:4, label:'ต่อยอด'},
+    {id:'e2', from:1, to:3, label:''},
+    {id:'e3', from:7, to:2, label:'เชื่อมกัน'},
+    {id:'e4', from:5, to:6, label:''},
+    {id:'e5', from:3, to:5, label:'ใช้คู่กัน'},
+  ]
+  nid = 9
+}
+load()
+
+// ─────────────────────────────────────────────────────────────────
+// Viewport helpers
+// ─────────────────────────────────────────────────────────────────
+const stage  = document.getElementById('stage')
+const world  = document.getElementById('world')
+const svgOvl = document.getElementById('svg-overlay')
+
+function applyVP() {
+  world.style.transform = `translate(${ox}px,${oy}px) scale(${sc})`
+  document.getElementById('zlbl').textContent = Math.round(sc*100)+'%'
+  drawEdges()
+}
+
+function doZoom(delta, cx, cy) {
+  cx = cx ?? stage.clientWidth/2
+  cy = cy ?? stage.clientHeight/2
+  const ns = Math.max(.15, Math.min(3, sc+delta))
+  ox = cx - (cx-ox)*(ns/sc)
+  oy = cy - (cy-oy)*(ns/sc)
+  sc = ns
+  applyVP()
+}
+
+function resetView() { ox=60; oy=70; sc=1; applyVP() }
+
+// ─────────────────────────────────────────────────────────────────
+// Pan (stage)
+// ─────────────────────────────────────────────────────────────────
+let panning=false, px0=0, py0=0, ox0=0, oy0=0
+
+stage.addEventListener('mousedown', e => {
+  // only pan when clicking the stage background (not a node)
+  if (e.target !== stage && e.target !== world) return
+  if (linkMode) return
+  panning=true; px0=e.clientX; py0=e.clientY; ox0=ox; oy0=oy
+  stage.classList.add('grab')
+})
+window.addEventListener('mousemove', e => {
+  if (!panning) return
+  ox = ox0 + (e.clientX - px0)
+  oy = oy0 + (e.clientY - py0)
+  applyVP()
+})
+window.addEventListener('mouseup', () => { panning=false; stage.classList.remove('grab') })
+
+stage.addEventListener('wheel', e => {
+  e.preventDefault()
+  doZoom(e.deltaY > 0 ? -.12 : .12, e.clientX, e.clientY - 50)
+}, {passive:false})
+
+// ─────────────────────────────────────────────────────────────────
+// Coordinate conversion
+//   canvas-space (n.x, n.y)  →  screen-space (px from top of stage)
+//   screen = canvas * sc + offset
+// ─────────────────────────────────────────────────────────────────
+function toScreen(x, y) {
+  return { x: x*sc + ox, y: y*sc + oy }
+}
+
+// Get center of a node in screen-space
+function nodeScreenCenter(n) {
+  const el = document.getElementById('nd'+n.id)
+  const w = el ? el.offsetWidth  : 150
+  const h = el ? el.offsetHeight : 80
+  return toScreen(n.x + w/2, n.y + h/2)
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Draw edges on SVG overlay
+// ─────────────────────────────────────────────────────────────────
+const NS = 'http://www.w3.org/2000/svg'
+
+function drawEdges() {
+  svgOvl.innerHTML = ''
+  edges.forEach(e => {
+    const fn = nodes.find(n => n.id===e.from)
+    const tn = nodes.find(n => n.id===e.to)
+    if (!fn || !tn) return
+
+    const A = nodeScreenCenter(fn)
+    const B = nodeScreenCenter(tn)
+
+    // control point for curved line
+    const mx = (A.x+B.x)/2, my = (A.y+B.y)/2
+    const dx = B.x-A.x, dy = B.y-A.y
+    const cpx = mx - dy*0.15
+    const cpy = my + dx*0.15
+
+    const isSel = selEdge===e.id
+
+    // curved path
+    const path = document.createElementNS(NS,'path')
+    path.setAttribute('d', `M${A.x},${A.y} Q${cpx},${cpy} ${B.x},${B.y}`)
+    path.setAttribute('class', 'edge' + (isSel ? ' sel' : ''))
+    path.setAttribute('data-eid', e.id)
+    path.style.pointerEvents = 'stroke'
+    path.addEventListener('click', ev => { ev.stopPropagation(); selEdge = isSel ? null : e.id; drawEdges() })
+    path.addEventListener('dblclick', ev => { ev.stopPropagation(); promptEdgeLabel(e.id) })
+    svgOvl.appendChild(path)
+
+    // arrowhead at end
+    const t = 0.88
+    const qx = (1-t)*(1-t)*A.x + 2*(1-t)*t*cpx + t*t*B.x
+    const qy = (1-t)*(1-t)*A.y + 2*(1-t)*t*cpy + t*t*B.y
+    const ang = Math.atan2(B.y - qy, B.x - qx)
+    const al = 9
+    const a1x = B.x - al*Math.cos(ang-0.4), a1y = B.y - al*Math.sin(ang-0.4)
+    const a2x = B.x - al*Math.cos(ang+0.4), a2y = B.y - al*Math.sin(ang+0.4)
+    const arr = document.createElementNS(NS,'polyline')
+    arr.setAttribute('points', `${a1x},${a1y} ${B.x},${B.y} ${a2x},${a2y}`)
+    arr.setAttribute('class', 'arr' + (isSel ? ' sel' : ''))
+    svgOvl.appendChild(arr)
+
+    // label
+    if (e.label) {
+      // put label at midpoint of bezier
+      const lx = (A.x+B.x)/2, ly = (A.y+B.y)/2 - 10
+      const pad = 5, ch = 13
+      const tw = e.label.length * 6.5 + pad*2
+
+      const bg = document.createElementNS(NS,'rect')
+      bg.setAttribute('x', lx - tw/2); bg.setAttribute('y', ly - ch/2)
+      bg.setAttribute('width', tw); bg.setAttribute('height', ch)
+      bg.setAttribute('rx', '4')
+      bg.setAttribute('class','elbg')
+      bg.setAttribute('data-eid', e.id)
+      bg.addEventListener('click', ev => { ev.stopPropagation(); selEdge = isSel ? null : e.id; drawEdges() })
+      bg.addEventListener('dblclick', ev => { ev.stopPropagation(); promptEdgeLabel(e.id) })
+      svgOvl.appendChild(bg)
+
+      const txt = document.createElementNS(NS,'text')
+      txt.setAttribute('x', lx); txt.setAttribute('y', ly)
+      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle')
+      txt.setAttribute('class','elbl')
+      txt.textContent = e.label
+      txt.setAttribute('data-eid', e.id)
+      txt.addEventListener('click', ev => { ev.stopPropagation(); selEdge = isSel ? null : e.id; drawEdges() })
+      txt.addEventListener('dblclick', ev => { ev.stopPropagation(); promptEdgeLabel(e.id) })
+      svgOvl.appendChild(txt)
+    }
+  })
+}
+
+function promptEdgeLabel(eid) {
+  const e = edges.find(x => x.id===eid); if(!e) return
+  const v = prompt('Label เส้นเชื่อม (ว่างได้)', e.label||'')
+  if (v===null) return
+  e.label = v.trim(); save(); drawEdges()
+}
+
+// delete selected edge with Delete key
+window.addEventListener('keydown', e => {
+  if ((e.key==='Delete'||e.key==='Backspace') && selEdge && document.activeElement.tagName==='BODY') {
+    edges = edges.filter(x => x.id!==selEdge)
+    selEdge = null; save(); drawEdges()
+    toast('ลบเส้นเชื่อมแล้ว')
+  }
+})
+
+// ─────────────────────────────────────────────────────────────────
+// Nodes
+// ─────────────────────────────────────────────────────────────────
+function el(id) { return document.getElementById('nd'+id) }
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+function renderNode(n) {
+  let div = el(n.id)
+  const isNew = !div
+  if (isNew) {
+    div = document.createElement('div')
+    div.id = 'nd'+n.id
+    world.appendChild(div)
+    makeDrag(div, n)
+    div.addEventListener('click',   ev => onNodeClick(n.id, ev))
+    div.addEventListener('dblclick',ev => { ev.stopPropagation(); openPanel(n.id) })
+    div.addEventListener('contextmenu', ev => onCtx(n.id, ev))
+  }
+  const c = CAT[n.cat] || CAT.Other
+  const classes = ['nd',
+    n.used   ? 'used'  : '',
+    selNode===n.id ? 'sel'  : '',
+    linkFrom===n.id? 'src'  : '',
+  ].filter(Boolean).join(' ')
+
+  div.className = classes
+  div.style.left = n.x + 'px'
+  div.style.top  = n.y + 'px'
+  div.innerHTML = `
+    <span class="cat-pill" style="background:${c.bg};color:${c.tx}">${n.cat}</span>
+    <div class="nd-title">${esc(n.title)}</div>
+    ${n.desc ? `<div class="nd-desc">${esc(n.desc)}</div>` : ''}
+    ${n.used && n.usedIn ? `<div style="font-size:10px;color:var(--tx3);margin-top:3px">📎 ${esc(n.usedIn)}</div>` : ''}
+    <div class="nd-foot">
+      <div class="nd-votes${n.voted?' hot':''}">
+        <svg viewBox="0 0 24 24" fill="${n.voted?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        ${n.votes}
+      </div>
+      <button class="nd-exp" title="ดูรายละเอียด" onclick="toggleExp(${n.id},event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>`
+}
+
+function renderAll() { nodes.forEach(n => renderNode(n)) }
+function removeNode(id) { const d=el(id); if(d) d.remove() }
+
+// ─────────────────────────────────────────────────────────────────
+// Drag nodes
+// ─────────────────────────────────────────────────────────────────
+function makeDrag(div, n) {
+  let dragging=false, moved=false, dx=0, dy=0
+
+  div.addEventListener('mousedown', e => {
+    if (e.button!==0) return
+    if (e.target.tagName==='BUTTON') return
+    if (linkMode) return
+    e.stopPropagation()
+    dragging=true; moved=false
+    // store offset in canvas-space
+    dx = (e.clientX - ox) / sc - n.x
+    dy = (e.clientY - oy) / sc - n.y  // note: stage top=50px handled below
+  })
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return
+    moved = true
+    // stage top offset is 50px (toolbar height)
+    n.x = Math.round((e.clientX - ox) / sc - dx)
+    n.y = Math.round((e.clientY - oy) / sc - dy)
+    div.style.left = n.x + 'px'
+    div.style.top  = n.y + 'px'
+    drawEdges()
+  })
+
+  window.addEventListener('mouseup', () => {
+    if (dragging) { dragging=false; if(moved) save() }
+  })
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Node click / expand
+// ─────────────────────────────────────────────────────────────────
+function toggleExp(nid, e) {
+  e.stopPropagation()
+  el(nid).classList.toggle('exp')
+  drawEdges()
+}
+
+function onNodeClick(nid, e) {
+  e.stopPropagation()
+  hideCtx()
+
+  if (linkMode) {
+    if (!linkFrom) {
+      // first node selected
+      linkFrom = nid
+      renderAll(); return
+    }
+    if (linkFrom === nid) {
+      // clicked same node → cancel
+      linkFrom = null; renderAll(); return
+    }
+    // second node — create edge
+    const exists = edges.find(x =>
+      (x.from===linkFrom && x.to===nid) || (x.from===nid && x.to===linkFrom)
+    )
+    if (exists) { toast('มีเส้นเชื่อมอยู่แล้ว'); linkFrom=null; renderAll(); return }
+    const lbl = prompt('Label เส้นเชื่อม (ว่างได้)', '')
+    if (lbl===null) { linkFrom=null; renderAll(); return }
+    edges.push({ id:'e'+Date.now(), from:linkFrom, to:nid, label:lbl.trim() })
+    linkFrom = null
+    // exit link mode after one connection
+    linkMode = false
+    document.getElementById('btn-link').classList.remove('on')
+    stage.classList.remove('link')
+    save(); renderAll(); drawEdges()
+    toast('เชื่อมแล้ว!')
+    return
+  }
+
+  selNode = selNode===nid ? null : nid
+  selEdge = null
+  renderAll(); drawEdges()
+  if (selNode) openPanel(nid)
+  else closePanel()
+}
+
+// stage background click → deselect
+stage.addEventListener('click', e => {
+  if (e.target !== stage && e.target !== world) return
+  selNode=null; selEdge=null
+  renderAll(); drawEdges()
+  closePanel(); hideCtx()
+})
+
+// ─────────────────────────────────────────────────────────────────
+// Link mode toggle
+// ─────────────────────────────────────────────────────────────────
+function toggleLinkMode() {
+  linkMode = !linkMode
+  linkFrom = null
+  document.getElementById('btn-link').classList.toggle('on', linkMode)
+  stage.classList.toggle('link', linkMode)
+  renderAll()
+  toast(linkMode ? 'คลิก node แรก → node ที่สอง เพื่อเชื่อม' : 'ออกจากโหมดเชื่อม')
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Panel
+// ─────────────────────────────────────────────────────────────────
+function openPanel(nid) {
+  panelId = nid
+  const n = nodes.find(x=>x.id===nid); if(!n) return
+  document.getElementById('ph-title').textContent = n.title || 'ไอเดีย'
+  document.getElementById('p-ti').value = n.title
+  document.getElementById('p-de').value = n.desc
+  document.getElementById('p-ca').value = n.cat
+  document.getElementById('p-vb').textContent = n.voted ? '💔 ถอน Vote ('+n.votes+')' : '❤️ Vote ('+n.votes+')'
+  document.getElementById('p-ub').textContent = n.used ? '↩ คืนสถานะ' : '✓ Mark ใช้แล้ว'
+  document.getElementById('p-uiw').style.display = n.used ? 'block' : 'none'
+  document.getElementById('p-ui').value = n.usedIn || ''
+  document.getElementById('panel').classList.add('open')
+}
+function closePanel() {
+  document.getElementById('panel').classList.remove('open')
+  panelId = null
+}
+function panelSave() {
+  const n = nodes.find(x=>x.id===panelId); if(!n) return
+  n.title  = document.getElementById('p-ti').value.trim() || n.title
+  n.desc   = document.getElementById('p-de').value.trim()
+  n.cat    = document.getElementById('p-ca').value
+  n.usedIn = document.getElementById('p-ui').value.trim()
+  save(); renderNode(n); drawEdges()
+  document.getElementById('ph-title').textContent = n.title
+  toast('บันทึกแล้ว')
+}
+function panelVote() {
+  const n = nodes.find(x=>x.id===panelId); if(!n) return
+  n.voted=!n.voted; n.votes+=n.voted?1:-1
+  save(); renderNode(n); openPanel(panelId)
+  toast(n.voted ? '❤️ Vote แล้ว' : 'ถอน vote')
+}
+function panelUsed() {
+  const n = nodes.find(x=>x.id===panelId); if(!n) return
+  if (!n.used) {
+    const w = prompt('ใช้ในงาน/แคมเปญอะไร? (ไม่บังคับ)','')
+    if (w===null) return
+    n.used=true; n.usedIn=w.trim()
+  } else { n.used=false; n.usedIn='' }
+  save(); renderNode(n); openPanel(panelId)
+}
+function panelDel() {
+  const n = nodes.find(x=>x.id===panelId); if(!n) return
+  if (!confirm(`ลบ "${n.title}"?`)) return
+  nodes  = nodes.filter(x=>x.id!==panelId)
+  edges  = edges.filter(x=>x.from!==panelId && x.to!==panelId)
+  removeNode(panelId); closePanel(); save(); drawEdges()
+  toast('ลบแล้ว')
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Add node modal
+// ─────────────────────────────────────────────────────────────────
+function openModal() {
+  document.getElementById('m-ti').value = ''
+  document.getElementById('m-de').value = ''
+  document.getElementById('modal').classList.add('show')
+  setTimeout(()=>document.getElementById('m-ti').focus(),50)
+}
+function closeModal() { document.getElementById('modal').classList.remove('show') }
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target.id==='modal') closeModal()
+})
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape') { closeModal(); hideCtx() }
+})
+function addNode() {
+  const title = document.getElementById('m-ti').value.trim()
+  if (!title) { document.getElementById('m-ti').focus(); return }
+  // place in center of current viewport
+  const cx = (stage.clientWidth/2  - ox) / sc - 75
+  const cy = (stage.clientHeight/2 - oy) / sc - 40
+  const n = {
+    id: nid++, title,
+    desc: document.getElementById('m-de').value.trim(),
+    cat:  document.getElementById('m-ca').value,
+    votes:0, voted:false, used:false, usedIn:'',
+    x: Math.round(cx), y: Math.round(cy),
+  }
+  nodes.push(n)
+  save(); renderNode(n); drawEdges(); closeModal()
+  toast('เพิ่มไอเดียแล้ว')
+}
+document.getElementById('m-ti').addEventListener('keydown', e => { if(e.key==='Enter') addNode() })
+
+// ─────────────────────────────────────────────────────────────────
+// Context menu
+// ─────────────────────────────────────────────────────────────────
+let ctxId = null
+function onCtx(nid, e) {
+  e.preventDefault(); e.stopPropagation()
+  ctxId = nid
+  const m = document.getElementById('ctx')
+  m.style.display = 'block'
+  let lx=e.clientX, ly=e.clientY
+  if (lx+170 > window.innerWidth)  lx = window.innerWidth-175
+  if (ly+160 > window.innerHeight) ly = window.innerHeight-165
+  m.style.left = lx+'px'; m.style.top = ly+'px'
+}
+function hideCtx() { document.getElementById('ctx').style.display='none'; ctxId=null }
+window.addEventListener('click', () => hideCtx())
+function ctxEdit()     { openPanel(ctxId); hideCtx() }
+function ctxLink()     { linkFrom=ctxId; if(!linkMode){linkMode=true;document.getElementById('btn-link').classList.add('on');stage.classList.add('link')} renderAll(); toast('เลือก node ที่ต้องการเชื่อม'); hideCtx() }
+function ctxVote()     { const n=nodes.find(x=>x.id===ctxId); if(n){n.voted=!n.voted;n.votes+=n.voted?1:-1;save();renderNode(n);toast(n.voted?'❤️ Vote แล้ว':'ถอน vote')} hideCtx() }
+function ctxMarkUsed() { const n=nodes.find(x=>x.id===ctxId); if(n){if(!n.used){const w=prompt('ใช้ในงาน?','');if(w===null){hideCtx();return}n.used=true;n.usedIn=w.trim()}else{n.used=false;n.usedIn=''} save();renderNode(n);toast(n.used?'Mark ใช้แล้ว':'คืนสถานะ')} hideCtx() }
+function ctxDel()      { const n=nodes.find(x=>x.id===ctxId); if(n&&confirm(`ลบ "${n.title}"?`)){nodes=nodes.filter(x=>x.id!==ctxId);edges=edges.filter(x=>x.from!==ctxId&&x.to!==ctxId);removeNode(ctxId);save();drawEdges();toast('ลบแล้ว')} hideCtx() }
+
+// ─────────────────────────────────────────────────────────────────
+// Auto layout
+// ─────────────────────────────────────────────────────────────────
+function autoLayout() {
+  const cols = Math.ceil(Math.sqrt(nodes.length))
+  const pw=240, ph=130, pad=60
+  nodes.forEach((n,i) => {
+    n.x = pad + (i%cols)*(pw+pad)
+    n.y = pad + Math.floor(i/cols)*(ph+pad)
+    const d=el(n.id); if(d){d.style.left=n.x+'px';d.style.top=n.y+'px'}
+  })
+  save(); drawEdges(); resetView(); toast('จัด layout แล้ว')
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Toast
+// ─────────────────────────────────────────────────────────────────
+let tt
+function toast(msg) {
+  const t = document.getElementById('toast')
+  t.textContent=msg; t.classList.add('show')
+  clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('show'), 2200)
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Boot
+// ─────────────────────────────────────────────────────────────────
+renderAll()
+resetView()
+</script>
+</body>
+</html>
